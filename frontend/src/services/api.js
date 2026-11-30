@@ -9,13 +9,14 @@ async function request(path, options = {}) {
   });
   if (!response.ok) {
     const message = await response.text().catch(() => "Request failed");
-    throw new Error(message || `Request failed (${response.status})`);
+    throw new Error(`HTTP ${response.status}: ${message || "Request failed"}`);
   }
   return response.status === 204 ? null : response.json();
 }
 
 export const tasksApi = {
   create: (payload) => request("/api/tasks", { method: "POST", body: JSON.stringify(payload) }),
+  list: ({ offset = 0, limit = 50 } = {}) => request(`/api/tasks?${new URLSearchParams({ offset: String(offset), limit: String(limit) })}`),
   get: (taskId) => request(`/api/tasks/${taskId}`),
   report: (taskId) => request(`/api/tasks/${taskId}/report`),
 };
@@ -31,4 +32,19 @@ export const approvalsApi = {
     method: "POST",
     body: JSON.stringify({ decision, reviewer_comment: reviewerComment }),
   }),
+};
+
+export const ordersApi = {
+  list: ({ q = "", status = "all", offset = 0, limit = 50 } = {}) => {
+    const query = new URLSearchParams({ q, status, offset: String(offset), limit: String(limit) });
+    return request(`/api/orders?${query}`);
+  },
+};
+
+export const productsApi = {
+  list: ({ q = "", offset = 0, limit = 100 } = {}) => {
+    const query = new URLSearchParams({ q, offset: String(offset), limit: String(limit) });
+    return request(`/api/products?${query}`);
+  },
+  inventory: () => request("/api/inventory"),
 };

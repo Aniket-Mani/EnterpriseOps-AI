@@ -14,3 +14,4 @@ python-jose[cryptography]
 pytest
 pytest-asyncio
 httpx
+openpyxl

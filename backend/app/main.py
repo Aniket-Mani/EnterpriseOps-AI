@@ -5,6 +5,7 @@ from app.config import settings
 from app.db.session import engine
 from app.api.routes.tasks import router as tasks_router
 from app.api.routes.approvals import router as approvals_router
+from app.api.routes.operations import router as operations_router
 
 app = FastAPI(
     title = settings.app_name,
@@ -13,6 +14,7 @@ app = FastAPI(
 )
 app.include_router(tasks_router)
 app.include_router(approvals_router)
+app.include_router(operations_router)
 
 @app.get('/')
 def root():

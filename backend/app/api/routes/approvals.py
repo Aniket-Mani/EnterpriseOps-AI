@@ -34,6 +34,7 @@ def list_pending_approvals(
     return session.exec(
         select(ApprovalRequest)
         .where(ApprovalRequest.status == ApprovalStatus.PENDING)
+        .where(ApprovalRequest.action_type != "test_only_no_execution")
         .order_by(ApprovalRequest.requested_at.desc())
     ).all()
 

@@ -9,7 +9,7 @@ from sqlalchemy import select as sa_select
 from app.db.session import engine
 from app.agents.state import EnterpriseOpsState
 from app.agents.orchestrator import create_execution_plan
-from app.agents.order_agent import investigate_order
+from app.agents.order_agent import analyze_order_history, investigate_order
 from app.agents.inventory_agent import investigate_inventory
 from app.agents.procurement_agent import investigate_procurement
 from app.agents.fulfillment_agent import evaluate_fulfillment
@@ -45,10 +45,7 @@ def get_task_id(state: EnterpriseOpsState):
 
 def orchestrator_node(state: EnterpriseOpsState) -> dict:
     try:
-        objective = state.get("objective") or (
-            f"Investigate and evaluate fulfillment for order "
-            f"{get_order_number(state)}."
-        )
+        objective = state.get("objective") or "Summarize the available operations data."
 
         started_at = datetime.now(timezone.utc)
 
@@ -109,26 +106,24 @@ def run_agent(
     session: Session,
 ) -> dict:
 
-    order_number = get_order_number(state)
-
     if agent == "order":
-        return investigate_order(session, order_number)
+        order_number = state.get("order_number") or state.get("task_context", {}).get("order_number")
+        if order_number:
+            return investigate_order(session, order_number)
+        return analyze_order_history(session)
 
     if agent == "inventory":
         order_result = state.get("order_result") or {}
-
-        if not order_result.get("success"):
-            raise ValueError(
-                "Successful order investigation is required."
-            )
-
-        required_items = [
-            {
-                "sku": item["sku"],
-                "quantity": item["quantity"],
-            }
-            for item in order_result.get("items", [])
-        ]
+        if order_result.get("success") and order_result.get("items"):
+            required_items = [{"sku": item["sku"], "quantity": item["quantity"]} for item in order_result["items"]]
+        else:
+            required_items = state.get("task_context", {}).get("required_items", [])
+            if not required_items:
+                import re
+                objective = state.get("objective", "")
+                skus = list(dict.fromkeys(re.findall(r"\b(?:SKU[-_])?[A-Z0-9]{2,}(?:[-_][A-Z0-9]+)*\b", objective)))
+                skus = [sku for sku in skus if any(character.isdigit() for character in sku)]
+                required_items = [{"sku": sku, "quantity": 1} for sku in skus]
 
         return investigate_inventory(session, required_items)
 
@@ -161,6 +156,7 @@ def run_agent(
         return investigate_procurement(session, requirements)
 
     if agent == "fulfillment":
+        order_number = get_order_number(state)
         return evaluate_fulfillment(
             session,
             order_number,
@@ -464,14 +460,25 @@ def report_node(state: EnterpriseOpsState) -> dict:
     pending_approvals = state.get("pending_approvals", [])
 
     if errors:
+        summary = errors[0]
+    elif pending_approvals:
+        summary = "The read-only investigation is complete; a recommendation is waiting for human review."
+    elif (state.get("order_result") or {}).get("analysis_mode") == "historical_transaction_summary":
+        summary = "Historical transaction analysis is ready from the attributed UCI retail invoices."
+    elif verification.get("verified") is True:
+        summary = "The fulfillment recommendation passed independent verification."
+    else:
+        summary = plan.get("problem_summary") or "The requested read-only investigation is complete."
+
+    if errors:
         status = "failed"
 
     elif pending_approvals:
         status = "waiting_for_approval"
 
-    elif (
-        len(completed_steps) == len(steps)
-        and verification.get("verified") is True
+    elif len(completed_steps) == len(steps) and (
+        verification.get("verified") is True
+        or plan.get("verification_required") is False
     ):
         status = "completed"
 
@@ -479,6 +486,7 @@ def report_node(state: EnterpriseOpsState) -> dict:
         status = "needs_review"
 
     report = {
+        "summary": summary,
         "objective": state.get("objective"),
         "order_number": state.get("order_number"),
         "task_status": status,

@@ -21,9 +21,9 @@ def extract_order_number(objective: str, input_context: dict) -> str | None:
     order_number = input_context.get("order_number")
 
     if isinstance(order_number, str) and order_number.strip():
-        return order_number.strip()
+        return order_number.strip().upper()
 
-    match = re.search(r"\bORD-\d+\b", objective, re.IGNORECASE)
+    match = re.search(r"\b(?:ORD|UCI(?:09|10)?)-[A-Z0-9]+\b", objective, re.IGNORECASE)
     return match.group(0).upper() if match else None
 
 
@@ -40,7 +40,7 @@ def execute_task_workflow(task: OperationalTask) -> dict:
     initial_state = {
         "task_id": task.id,
         "objective": task.objective,
-        "order_number": task.input_context["order_number"],
+        **({"order_number": task.input_context["order_number"]} if task.input_context.get("order_number") else {}),
         "task_context": task.input_context,
         "task_status": "running",
         "messages": [],
@@ -50,6 +50,7 @@ def execute_task_workflow(task: OperationalTask) -> dict:
     }
 
     config = {
+        "recursion_limit": 25,
         "configurable": {
             "thread_id": thread_id,
         }
@@ -88,13 +89,8 @@ def create_and_execute_task(
         input_context,
     )
 
-    if not order_number:
-        raise ValueError(
-            "An order number (for example, ORD-1042) is required "
-            "for the current workflow."
-        )
-
-    input_context["order_number"] = order_number
+    if order_number:
+        input_context["order_number"] = order_number
 
     task = OperationalTask(
         task_key=f"TASK-{uuid.uuid4().hex[:12].upper()}",

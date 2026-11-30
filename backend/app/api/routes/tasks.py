@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import Session, select
 
 from app.db.session import get_session
@@ -73,6 +73,21 @@ def get_task(
         )
 
     return task
+
+
+@router.get("", response_model=list[TaskResponse])
+def list_tasks(
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    session: Session = Depends(get_session),
+):
+    """Return recent persisted tasks for the workspace task history."""
+    return session.exec(
+        select(OperationalTask)
+        .order_by(OperationalTask.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
 
 
 @router.get("/{task_id}/report")

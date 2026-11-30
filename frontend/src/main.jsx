@@ -5,6 +5,13 @@ import { BrowserRouter } from "react-router-dom";
 
 import App from "./App";
 import "./styles/global.css";
+import "./styles/design-system.css";
+
+try {
+  document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("eo.settings") || "{}").themeDark ? "dark" : "light";
+} catch {
+  document.documentElement.dataset.theme = "light";
+}
 
 class AppErrorBoundary extends React.Component {
   state = { error: null };

@@ -52,6 +52,7 @@ def investigate_procurement(session: Session, required_items: list[dict],) -> di
         .where(
             SupplierProduct.product_sku.in_(requested_skus),
             Supplier.is_active.is_(True),
+            Supplier.supplier_code.not_in(("SUP-001", "SUP-002", "SUP-003")),
         )
         .order_by(
             SupplierProduct.product_sku,
@@ -82,6 +83,7 @@ def investigate_procurement(session: Session, required_items: list[dict],) -> di
         .where(
             PurchaseOrderItem.product_sku.in_(requested_skus),
             PurchaseOrder.status != "cancelled",
+            Supplier.supplier_code.not_in(("SUP-001", "SUP-002", "SUP-003")),
         )
         .order_by(PurchaseOrder.expected_delivery)
     )

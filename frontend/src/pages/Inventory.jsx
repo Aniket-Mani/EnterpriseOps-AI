@@ -1,7 +1,47 @@
-import { useState } from "react";
-import { inventory } from "../utils/demoData";
+import { useEffect, useState } from "react";
+import { productsApi } from "../services/api";
 import { Button, PageIntro } from "../components/common/UI";
-import Status from "../components/common/Status";
 import { downloadCsv } from "../utils/download";
 
-export default function Inventory({ data }) { const [search, setSearch] = useState(""); const [filter, setFilter] = useState("All stock"); const list = inventory.filter(i => (filter === "All stock" || i[6] === filter) && i.slice(0, 3).join(" ").toLowerCase().includes(search.toLowerCase())); const available = list.reduce((total, item) => total + item[3], 0); const low = list.filter((item) => ["Low stock", "Critical", "Out of stock"].includes(item[6])).length; return <><PageIntro eyebrow="INVENTORY MANAGEMENT" title="Inventory" description="Review stock levels and submit agent investigations for shortages." action={<><Button variant="secondary" onClick={() => downloadCsv([["SKU", "Product", "Category", "Available", "Reorder point", "Warehouse", "Health"], ...list], "enterpriseops-inventory.csv")}>↓ Export filtered stock</Button><Button onClick={() => data.createTask("Review low stock inventory and recommend replenishment or transfers.")}>✦ Analyze inventory</Button></>} /><div className="metric-strip"><div><small>SKUs in this view</small><b>{list.length}</b><span>Sample inventory records</span></div><div><small>Stock below threshold</small><b className="text-orange">{low}</b><span>Based on filtered rows</span></div><div><small>Available units</small><b>{available.toLocaleString()}</b><span>Based on filtered rows</span></div><div><small>Warehouses represented</small><b>{new Set(list.map((item) => item[5])).size}</b><span>Sample inventory records</span></div></div><div className="toolbar"><div className="tabs">{["All stock", ...new Set(inventory.map((item) => item[6]))].map(x => <button key={x} className={filter === x ? "selected" : ""} onClick={() => setFilter(x)}>{x}</button>)}</div><div className="search-box"><span>⌕</span><input placeholder="Search products" value={search} onChange={e => setSearch(e.target.value)} /></div></div><section className="panel table-panel"><table><thead><tr><th>Product</th><th>Category</th><th>Available</th><th>Reorder point</th><th>Warehouse</th><th>Health</th><th /></tr></thead><tbody>{list.map(i => <tr key={i[0]}><td><div className="product-cell"><span>{i[0].slice(-2)}</span><div><b>{i[1]}</b><small>{i[0]}</small></div></div></td><td>{i[2]}</td><td><b>{i[3]}</b> units</td><td>{i[4]} units</td><td>{i[5]}</td><td><Status>{i[6]}</Status></td><td><button className="row-action" aria-label={`Investigate ${i[0]}`} onClick={() => data.createTask(`Investigate inventory health for ${i[0]} (${i[1]}) and recommend action.`)}>✦</button></td></tr>)}</tbody></table>{list.length === 0 && <div className="empty-state">No products match this filter.</div>}</section><div className="info-banner"><span>ⓘ</span><p><b>Sample inventory records.</b> The backend currently exposes no inventory-list endpoint. Inventory investigations submit through the task API; this page does not change stock.</p></div></>; }
+const money = (value, currency) => currency ? new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(value || 0) : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value || 0);
+
+export default function Inventory({ data }) {
+  const [view, setView] = useState("demand");
+  const [query, setQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [demand, setDemand] = useState({ items: [], total: 0 });
+  const [stock, setStock] = useState({ items: [], total: 0 });
+  const [state, setState] = useState({ loading: true, error: "" });
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setState({ loading: true, error: "" });
+      try {
+        const [sales, inventory] = await Promise.all([productsApi.list({ q: query, offset, limit: 100 }), productsApi.inventory()]);
+        if (active) { setDemand(sales); setStock(inventory); setState({ loading: false, error: "" }); }
+      } catch {
+        if (active) setState({ loading: false, error: "Product records are unavailable. Check the API connection." });
+      }
+    }, 180);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [query, offset]);
+
+  const rows = view === "demand" ? demand.items : stock.items.filter((item) => `${item.sku} ${item.name} ${item.warehouse}`.toLowerCase().includes(query.toLowerCase()));
+  const currency = demand.items.find((item) => item.currency)?.currency;
+  const titleView = view === "demand" ? "Sales demand" : "On-hand inventory";
+
+  return <>
+    <PageIntro eyebrow="PRODUCT OPERATIONS" title="Products & stock" description="Recorded product demand and the current warehouse quantities held in this database." action={<Button variant="secondary" disabled={!rows.length} onClick={() => downloadCsv(view === "demand" ? [["SKU", "Product", "Units sold", "Invoices", "Sales value", "Currency", "Last invoice"], ...rows.map((row) => [row.sku, row.name, row.units_sold, row.orders, row.sales_value, row.currency || "", row.last_order || ""]) ] : [["SKU", "Product", "On hand", "Reserved", "Available", "Reorder level", "Warehouse", "Last updated"], ...rows.map((row) => [row.sku, row.name, row.on_hand, row.reserved, row.available, row.reorder_level, row.warehouse, row.last_updated])], `enterpriseops-${view}.csv`)}>Export view</Button>} />
+    <div className="ledger-toolbar product-toolbar"><div className="tabs">{[["demand", "Sales demand"], ["stock", `On hand · ${stock.total}`]].map(([key, label]) => <button key={key} className={view === key ? "selected" : ""} onClick={() => setView(key)}>{label}</button>)}</div><label className="search-box"><span aria-hidden="true">⌕</span><input aria-label={`Search ${titleView}`} placeholder="Search SKU or product" value={query} onChange={(event) => { setQuery(event.target.value); setOffset(0); }}/></label></div>
+    <div className="data-source-line"><span className="source-mark"/>{view === "demand" ? <>UCI Online Retail II <span>·</span> demand aggregates from recorded invoice lines <span>·</span> <a href="https://doi.org/10.24432/C5BW33" target="_blank" rel="noreferrer">Dataset source ↗</a></> : <>Database warehouse stock <span>·</span> current quantity, reservation and reorder values</>}</div>
+    {view === "demand" && <div className="ledger-summary"><div><small>Products in catalog</small><b>{demand.total.toLocaleString()}</b></div><div><small>Units sold · page</small><b>{rows.reduce((total, row) => total + row.units_sold, 0).toLocaleString()}</b></div><div><small>Invoices · page</small><b>{rows.reduce((total, row) => total + row.orders, 0).toLocaleString()}</b></div><div><small>Sales value · page</small><b>{money(rows.reduce((total, row) => total + row.sales_value, 0), currency)}</b></div></div>}
+    <section className="ledger-table-wrap"><table><thead>{view === "demand" ? <tr><th>PRODUCT</th><th>SKU</th><th>UNITS SOLD</th><th>INVOICES</th><th>AVG. UNIT PRICE</th><th>RECORDED SALES</th><th>LAST INVOICE</th></tr> : <tr><th>PRODUCT</th><th>SKU</th><th>ON HAND</th><th>RESERVED</th><th>AVAILABLE</th><th>REORDER LEVEL</th><th>WAREHOUSE</th></tr>}</thead><tbody>{rows.map((item) => view === "demand" ? <tr key={item.sku}><td><b>{item.name}</b></td><td>{item.sku}</td><td>{item.units_sold.toLocaleString()}</td><td>{item.orders.toLocaleString()}</td><td>{money(item.average_price, currency)}</td><td><b>{money(item.sales_value, currency)}</b></td><td>{item.last_order ? new Date(item.last_order).toLocaleDateString() : "—"}</td></tr> : <tr key={`${item.warehouse}-${item.sku}`}><td><b>{item.name}</b></td><td>{item.sku}</td><td>{item.on_hand.toLocaleString()}</td><td>{item.reserved.toLocaleString()}</td><td><b>{item.available.toLocaleString()}</b></td><td>{item.reorder_level.toLocaleString()}</td><td>{item.warehouse}</td></tr>)}</tbody></table>
+      {state.loading && <div className="ledger-state"><span className="loading-line"/>Loading product records</div>}
+      {!state.loading && state.error && <div className="ledger-state ledger-error"><b>API unavailable</b><span>{state.error}</span></div>}
+      {!state.loading && !state.error && rows.length === 0 && <div className="ledger-state">{view === "stock" ? "No warehouse inventory records are in the database yet." : "No sales records match this search."}</div>}
+    </section>
+    {view === "demand" && <div className="ledger-pagination"><span>{demand.total ? `${offset + 1}–${Math.min(offset + rows.length, demand.total)} of ${demand.total.toLocaleString()}` : "0 products"}</span><div><button disabled={offset === 0 || state.loading} onClick={() => setOffset(Math.max(0, offset - 100))}>← Previous</button><button disabled={offset + 100 >= demand.total || state.loading} onClick={() => setOffset(offset + 100)}>Next →</button></div></div>}
+    {view === "demand" && rows.length > 0 && <div className="product-action"><div><b>Investigate product demand</b><span>Ask the operations agents for a sourced summary of historical sales.</span></div><Button onClick={() => data.createTask("Summarize the leading products by recorded unit sales in the UCI Online Retail II transaction history. Include the dataset source and distinguish historical demand from current stock.")}>Create analysis task</Button></div>}
+  </>;
+}

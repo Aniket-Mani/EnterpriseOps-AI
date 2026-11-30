@@ -19,7 +19,38 @@ def investigate_inventory(
     """
 
     if not required_items:
-        raise ValueError("Required items cannot be empty.")
+        statement = (
+            select(Inventory, Warehouse)
+            .join(Warehouse, Inventory.warehouse_id == Warehouse.id)
+            .where(Warehouse.is_active.is_(True))
+            .order_by(Inventory.product_sku, Warehouse.warehouse_code)
+        )
+        records = session.exec(statement).all()
+        sample_rows = {
+            (warehouse_code, sku)
+            for warehouse_code in ("WH-CHN-01", "WH-BLR-01")
+            for sku in ("SKU-1001", "SKU-1002", "SKU-1003", "SKU-1004")
+        }
+        products = [{
+            "sku": inventory.product_sku,
+            "product_name": inventory.product_name,
+            "quantity_on_hand": inventory.quantity_on_hand,
+            "quantity_reserved": inventory.quantity_reserved,
+            "available_quantity": inventory.available_quantity,
+            "reorder_level": inventory.reorder_level,
+            "below_reorder_level": inventory.available_quantity < inventory.reorder_level,
+            "warehouse_code": warehouse.warehouse_code,
+            "warehouse_name": warehouse.name,
+        } for inventory, warehouse in records
+            if (warehouse.warehouse_code, inventory.product_sku) not in sample_rows]
+        return {
+            "agent": "inventory",
+            "success": True,
+            "analysis_mode": "inventory_snapshot",
+            "products_investigated": len(products),
+            "products": products,
+            "read_only": True,
+        }
 
     # 1. Validate input and combine duplicate SKUs.
     requirements = {}
@@ -59,6 +90,13 @@ def investigate_inventory(
     )
 
     records = session.exec(statement).all()
+    sample_rows = {
+        (warehouse_code, sku)
+        for warehouse_code in ("WH-CHN-01", "WH-BLR-01")
+        for sku in ("SKU-1001", "SKU-1002", "SKU-1003", "SKU-1004")
+    }
+    records = [(inventory, warehouse) for inventory, warehouse in records
+               if (warehouse.warehouse_code, inventory.product_sku) not in sample_rows]
 
     # 3. Group inventory records by SKU.
     inventory_by_sku = defaultdict(list)

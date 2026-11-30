@@ -1,26 +1,45 @@
-# Environment variables and secrets
+# Local secrets and environment files
 .env
 .env.*
 !.env.example
+!**/.env.example
 
 # Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
-# Node
+# Node and frontend builds
 node_modules/
 dist/
 build/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
 
-# IDE and OS
+# Local datasets and databases
+backend/data/*.xlsx
+*.sqlite
+*.sqlite3
+*.db
+
+# Logs and browser automation output
+*.log
+.playwright-mcp/
+playwright-report/
+test-results/
+
+# Editors and operating systems
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-
-# Logs and generated files
-*.log
-.pytest_cache/
-.mypy_cache/
