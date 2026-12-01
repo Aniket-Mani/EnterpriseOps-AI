@@ -1,24 +1,14 @@
 <div align="center">
 
-# EnterpriseOps AI
+<img src="./profile/hero.svg" alt="EnterpriseOps AI — evidence before action" width="100%" />
 
-**Multi-agent operations workspace with human-in-the-loop verification.**
+### A multi-agent investigation desk for operational decisions.
 
-[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React_19-20232A?style=flat&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=flat&logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Gemini](https://img.shields.io/badge/Gemini-4285F4?style=flat&logo=google&logoColor=white)](https://ai.google.dev/)
+**Plan → inspect → verify → human sign-off**
 
-[Architecture](#architecture) · [Agents](#agents) · [Quick Start](#quick-start) · [API](#api) · [Configuration](#configuration)
-
-<br />
-
-<img src="frontend/public/ui/overview.png" alt="EnterpriseOps AI Overview" width="100%" />
+[Architecture](#architecture) · [Agents](#agents) · [Quick Start](#quick-start) · [API](#api)
 
 </div>
-
-<br />
 
 EnterpriseOps AI turns operational objectives into structured, auditable investigations. An orchestrator builds a bounded execution plan, specialist agents inspect orders, inventory, and suppliers in dependency order, and an independent verifier checks the recommendation before human sign-off.
 
